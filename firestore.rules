@@ -1,0 +1,325 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Pillar 2: Validation Blueprints (verbatim synced with firebase-blueprint.json)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.photoURL is string
+        && data.photoURL.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWallet(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'kronBalance',
+          'frstBalance',
+          'avgEntryPrice',
+          'totalDepositedKrons',
+          'tradeCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'kronBalance',
+          'frstBalance',
+          'avgEntryPrice',
+          'totalDepositedKrons',
+          'tradeCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.kronBalance is number
+        && data.kronBalance >= 0
+        && data.kronBalance <= 1000000000
+        && data.frstBalance is number
+        && data.frstBalance >= 0
+        && data.frstBalance <= 1000000000
+        && data.avgEntryPrice is number
+        && data.avgEntryPrice >= 0
+        && data.avgEntryPrice <= 100000000
+        && data.totalDepositedKrons is number
+        && data.totalDepositedKrons >= 0
+        && data.totalDepositedKrons <= 1000000000
+        && data.tradeCount is int
+        && data.tradeCount >= 0
+        && data.tradeCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrade(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'side',
+          'asset',
+          'quoteCurrency',
+          'frstAmount',
+          'pricePerFrst',
+          'totalKrons',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'side',
+          'asset',
+          'quoteCurrency',
+          'frstAmount',
+          'pricePerFrst',
+          'totalKrons',
+          'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.side is string
+        && data.side.size() >= 3
+        && data.side.size() <= 4
+        && (data.side == 'buy' || data.side == 'sell')
+        && data.asset is string
+        && data.asset.size() == 4
+        && data.asset == 'FRST'
+        && data.quoteCurrency is string
+        && data.quoteCurrency.size() == 4
+        && data.quoteCurrency == 'KRON'
+        && data.frstAmount is number
+        && data.frstAmount > 0
+        && data.frstAmount <= 100000000
+        && data.pricePerFrst is number
+        && data.pricePerFrst > 0
+        && data.pricePerFrst <= 100000000
+        && data.totalKrons is number
+        && data.totalKrons > 0
+        && data.totalKrons <= 1000000000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPurchase(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'appName',
+          'itemName',
+          'orderId',
+          'amountKrons',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'appName',
+          'itemName',
+          'orderId',
+          'amountKrons',
+          'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.appName is string
+        && data.appName.size() >= 1
+        && data.appName.size() <= 80
+        && data.itemName is string
+        && data.itemName.size() >= 1
+        && data.itemName.size() <= 120
+        && isValidId(data.orderId)
+        && data.amountKrons is number
+        && data.amountKrons > 0
+        && data.amountKrons <= 1000000
+        && data.createdAt is timestamp;
+    }
+
+    function isWalletTradeAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'kronBalance',
+          'frstBalance',
+          'avgEntryPrice',
+          'tradeCount',
+          'updatedAt'
+        ])
+        && incoming().tradeCount == existing().tradeCount + 1
+        && incoming().totalDepositedKrons == existing().totalDepositedKrons;
+    }
+
+    function isWalletDepositAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'kronBalance',
+          'totalDepositedKrons',
+          'updatedAt'
+        ])
+        && incoming().kronBalance > existing().kronBalance
+        && incoming().kronBalance - existing().kronBalance <= 100000
+        && incoming().totalDepositedKrons > existing().totalDepositedKrons
+        && incoming().totalDepositedKrons - existing().totalDepositedKrons <= 100000
+        && math.abs((incoming().kronBalance - existing().kronBalance) - (incoming().totalDepositedKrons - existing().totalDepositedKrons)) < 0.01
+        && incoming().frstBalance == existing().frstBalance
+        && incoming().avgEntryPrice == existing().avgEntryPrice
+        && incoming().tradeCount == existing().tradeCount;
+    }
+
+    function isWalletSpendAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'kronBalance',
+          'updatedAt'
+        ])
+        && incoming().kronBalance < existing().kronBalance
+        && existing().kronBalance - incoming().kronBalance <= 1000000
+        && incoming().frstBalance == existing().frstBalance
+        && incoming().avgEntryPrice == existing().avgEntryPrice
+        && incoming().totalDepositedKrons == existing().totalDepositedKrons
+        && incoming().tradeCount == existing().tradeCount;
+    }
+
+    // Collection 1: /users/{userId} (PII Isolated - strictly owner-only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      // Collection 2: /users/{userId}/wallets/{walletId}
+      match /wallets/{walletId} {
+        allow get: if isValidId(userId)
+          && isValidId(walletId)
+          && walletId == 'primary'
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(walletId)
+          && walletId == 'primary'
+          && isValidWallet(incoming(), userId)
+          && incoming().kronBalance == 10000
+          && incoming().frstBalance == 0
+          && incoming().avgEntryPrice == 0
+          && incoming().totalDepositedKrons == 10000
+          && incoming().tradeCount == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(walletId)
+          && walletId == 'primary'
+          && isValidWallet(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (isWalletTradeAction() || isWalletDepositAction() || isWalletSpendAction());
+        allow delete: if false;
+      }
+
+      // Collection 3: /users/{userId}/trades/{tradeId}
+      match /trades/{tradeId} {
+        allow get: if isValidId(userId)
+          && isValidId(tradeId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(tradeId)
+          && isValidTrade(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && exists(/databases/$(database)/documents/users/$(userId)/wallets/primary)
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/wallets/primary)
+          && getAfter(/databases/$(database)/documents/users/$(userId)/wallets/primary).data.tradeCount
+            == get(/databases/$(database)/documents/users/$(userId)/wallets/primary).data.tradeCount + 1;
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // Collection 4: /users/{userId}/purchases/{purchaseId} (Atomic external app payments)
+      match /purchases/{purchaseId} {
+        allow get: if isValidId(userId)
+          && isValidId(purchaseId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(purchaseId)
+          && isValidPurchase(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && exists(/databases/$(database)/documents/users/$(userId)/wallets/primary)
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/wallets/primary)
+          && math.abs(
+              (get(/databases/$(database)/documents/users/$(userId)/wallets/primary).data.kronBalance
+                - getAfter(/databases/$(database)/documents/users/$(userId)/wallets/primary).data.kronBalance)
+              - incoming().amountKrons
+            ) < 0.01;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

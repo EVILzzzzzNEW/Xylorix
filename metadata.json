@@ -1,0 +1,8 @@
+{
+  "name": "Xylorix",
+  "description": "Dark-theme cryptocurrency exchange for trading FRST in Krons with live 5-second directional charts, Google sign-in, and Firebase-backed wallets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

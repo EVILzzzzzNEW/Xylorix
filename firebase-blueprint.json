@@ -1,0 +1,240 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Xylorix trader profile storing private Google account metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Trader display name from Google profile.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address (PII, owner-only).",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar URL or empty string.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "Trader wallet holding Kron (₭) and FRST balances persisted in Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner UID matching parent user document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kronBalance": {
+          "type": "number",
+          "description": "Available Kron balance (0 to 1,000,000,000)."
+        },
+        "frstBalance": {
+          "type": "number",
+          "description": "Available FRST token balance (0 to 1,000,000,000)."
+        },
+        "avgEntryPrice": {
+          "type": "number",
+          "description": "Weighted average purchase price of FRST in Krons."
+        },
+        "totalDepositedKrons": {
+          "type": "number",
+          "description": "Cumulative Krons deposited into the wallet."
+        },
+        "tradeCount": {
+          "type": "integer",
+          "description": "Monotonically increasing count of executed trades."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when wallet was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest balance mutation."
+        }
+      },
+      "required": [
+        "ownerId",
+        "kronBalance",
+        "frstBalance",
+        "avgEntryPrice",
+        "totalDepositedKrons",
+        "tradeCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Trade": {
+      "title": "Trade",
+      "description": "Immutable executed FRST/Kron spot order record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner UID matching parent user document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "side": {
+          "type": "string",
+          "enum": ["buy", "sell"],
+          "description": "Order direction."
+        },
+        "asset": {
+          "type": "string",
+          "enum": ["FRST"],
+          "description": "Traded cryptocurrency ticker (exclusively FRST)."
+        },
+        "quoteCurrency": {
+          "type": "string",
+          "enum": ["KRON"],
+          "description": "Quote currency code (exclusively KRON)."
+        },
+        "frstAmount": {
+          "type": "number",
+          "description": "Amount of FRST bought or sold."
+        },
+        "pricePerFrst": {
+          "type": "number",
+          "description": "Execution price of 1 FRST in Krons."
+        },
+        "totalKrons": {
+          "type": "number",
+          "description": "Total Kron value of the order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of trade execution."
+        }
+      },
+      "required": [
+        "ownerId",
+        "side",
+        "asset",
+        "quoteCurrency",
+        "frstAmount",
+        "pricePerFrst",
+        "totalKrons",
+        "createdAt"
+      ]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Immutable external app purchase paid in Krons from the user's Xylorix wallet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner UID matching parent user document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appName": {
+          "type": "string",
+          "description": "Name of the external app where the item was purchased.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "itemName": {
+          "type": "string",
+          "description": "Name of the purchased item.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "orderId": {
+          "type": "string",
+          "description": "External order reference ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amountKrons": {
+          "type": "number",
+          "description": "Exact Kron amount deducted from the wallet."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the purchase."
+        }
+      },
+      "required": [
+        "ownerId",
+        "appName",
+        "itemName",
+        "orderId",
+        "amountKrons",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private trader profile containing PII; strictly owner-only."
+    },
+    "/users/{userId}/wallets/{walletId}": {
+      "schema": {
+        "$ref": "#/entities/Wallet"
+      },
+      "description": "Trader's primary FRST and Kron wallet ('primary' doc ID)."
+    },
+    "/users/{userId}/trades/{tradeId}": {
+      "schema": {
+        "$ref": "#/entities/Trade"
+      },
+      "description": "Append-only ledger of executed FRST trades synchronized atomically with the wallet."
+    },
+    "/users/{userId}/purchases/{purchaseId}": {
+      "schema": {
+        "$ref": "#/entities/Purchase"
+      },
+      "description": "Append-only ledger of external app purchases paid in Krons synchronized atomically with the wallet."
+    }
+  }
+}
