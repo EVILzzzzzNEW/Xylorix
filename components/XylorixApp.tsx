@@ -53,7 +53,14 @@ function SignedInExchange() {
     clearErrors,
   } = useFirebase();
 
-  const bannerError = authError || firestoreError;
+  const bannerError = useMemo(() => {
+    if (authError) return authError;
+    if (!firestoreError) return null;
+    if (firestoreError.includes('Quota exceeded')) {
+      return 'Service temporarily busy. Please try again later.';
+    }
+    return 'Unable to complete the request. Please try again.';
+  }, [authError, firestoreError]);
 
   const compactTicks = useMemo(
     () => [...market.ticks].reverse().slice(0, 12),
@@ -206,7 +213,7 @@ function SignedInExchange() {
                 <WalletPanel
                   currentPrice={market.currentPrice}
                   compact
-                  actionLabel="Deposit"
+                  actionLabel="Details"
                   onGoToTrade={() => setActiveSection('wallet')}
                 />
 
@@ -349,7 +356,7 @@ function SignedInExchange() {
                     Wallet
                   </h1>
                   <p className="text-sm text-[#8D99AE]">
-                    FRST holdings, Kron ({KRON_SYMBOL}) balance, and deposits.
+                    FRST holdings and Kron ({KRON_SYMBOL}) balance.
                   </p>
                 </div>
                 <WalletPanel

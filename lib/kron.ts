@@ -6,8 +6,7 @@
 export const KRON_SYMBOL = '₭';
 export const CRYPTO_TICKER = 'FRST';
 export const CRYPTO_NAME = 'Frost';
-export const STARTER_KRONS = 10000;
-export const MAX_DEPOSIT_KRONS = 100000;
+export const STARTER_KRONS = 500;
 export const TICK_INTERVAL_MS = 5000;
 
 export function kronUnit(amount: number): 'Kron' | 'Krons' {

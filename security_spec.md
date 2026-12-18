@@ -3,10 +3,10 @@
 ## 1. Data Invariants
 1. **Strict PII Isolation**: `users/{userId}` contains `email` and profile details. Only the authenticated, email-verified owner (`request.auth.uid == userId && request.auth.token.email_verified == true`) may read or write their own profile. No cross-user reads or collection listing are allowed.
 2. **Master Gate**: Every wallet (`users/{userId}/wallets/{walletId}`) and trade (`users/{userId}/trades/{tradeId}`) requires the parent `users/{userId}` document to exist (or be created atomically in the same batch for initial wallet provisioning).
-3. **Wallet Integrity & Single Primary Wallet**: Only document ID `primary` may be created under `users/{userId}/wallets/{walletId}`, with non-negative bounded balances (`0 <= balance <= 1,000,000,000`), immutable `ownerId` and `createdAt`, and server-enforced `request.time` timestamps.
-4. **Action-Based Wallet Updates**: Wallet updates are partitioned into explicit actions:
+3. **Wallet Integrity & Single Primary Wallet**: Only document ID `primary` may be created under `users/{userId}/wallets/{walletId}`, initialized with exactly `500` Krons (`kronBalance == 500`, `totalDepositedKrons == 500`), non-negative bounded balances (`0 <= balance <= 1,000,000,000`), immutable `ownerId` and `createdAt`, and server-enforced `request.time` timestamps.
+4. **Action-Based Wallet Updates**: Wallet updates are partitioned into explicit actions (free deposits are disabled):
    - `Trade`: modifies only `['kronBalance', 'frstBalance', 'avgEntryPrice', 'tradeCount', 'updatedAt']` and strictly increments `tradeCount` by 1.
-   - `Deposit`: modifies only `['kronBalance', 'totalDepositedKrons', 'updatedAt']` and strictly increases both balances by a bounded positive deposit (`<= 100,000` Krons per deposit).
+   - `Spend`: modifies only `['kronBalance', 'updatedAt']` and strictly decreases `kronBalance` by a bounded positive amount (`<= 1,000,000` Krons) for an external purchase.
 5. **Immutable Atomic Trade Ledger**: Trades under `users/{userId}/trades/{tradeId}` are append-only (`update` and `delete` always denied), restricted strictly to `asset == 'FRST'`, `quoteCurrency == 'KRON'`, `side in ['buy', 'sell']`, and atomically linked via `getAfter()` to a `+1` increment of `wallets/primary.tradeCount`.
 6. **Zero Unverified Writes & Zero Shadow Fields**: Every write requires `request.auth.token.email_verified == true`, exact key allowlists (`hasAll` + `hasOnly`), string length limits, and `isValidId()` regex validation.
 

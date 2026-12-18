@@ -189,22 +189,6 @@ service cloud.firestore {
         && incoming().totalDepositedKrons == existing().totalDepositedKrons;
     }
 
-    function isWalletDepositAction() {
-      return incoming().diff(existing()).affectedKeys().hasOnly([
-          'kronBalance',
-          'totalDepositedKrons',
-          'updatedAt'
-        ])
-        && incoming().kronBalance > existing().kronBalance
-        && incoming().kronBalance - existing().kronBalance <= 100000
-        && incoming().totalDepositedKrons > existing().totalDepositedKrons
-        && incoming().totalDepositedKrons - existing().totalDepositedKrons <= 100000
-        && math.abs((incoming().kronBalance - existing().kronBalance) - (incoming().totalDepositedKrons - existing().totalDepositedKrons)) < 0.01
-        && incoming().frstBalance == existing().frstBalance
-        && incoming().avgEntryPrice == existing().avgEntryPrice
-        && incoming().tradeCount == existing().tradeCount;
-    }
-
     function isWalletSpendAction() {
       return incoming().diff(existing()).affectedKeys().hasOnly([
           'kronBalance',
@@ -249,10 +233,10 @@ service cloud.firestore {
           && isValidId(walletId)
           && walletId == 'primary'
           && isValidWallet(incoming(), userId)
-          && incoming().kronBalance == 10000
+          && incoming().kronBalance == 500
           && incoming().frstBalance == 0
           && incoming().avgEntryPrice == 0
-          && incoming().totalDepositedKrons == 10000
+          && incoming().totalDepositedKrons == 500
           && incoming().tradeCount == 0
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -266,7 +250,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && exists(/databases/$(database)/documents/users/$(userId))
-          && (isWalletTradeAction() || isWalletDepositAction() || isWalletSpendAction());
+          && (isWalletTradeAction() || isWalletSpendAction());
         allow delete: if false;
       }
 

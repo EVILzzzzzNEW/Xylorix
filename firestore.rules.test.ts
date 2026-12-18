@@ -55,10 +55,10 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenTestCase[] = [
     path: '/users/bob/wallets/primary',
     payload: {
       ownerId: 'alice',
-      kronBalance: 10000,
+      kronBalance: 500,
       frstBalance: 0,
       avgEntryPrice: 0,
-      totalDepositedKrons: 10000,
+      totalDepositedKrons: 500,
       tradeCount: 0,
       createdAt: 'REQUEST_TIME',
       updatedAt: 'REQUEST_TIME',

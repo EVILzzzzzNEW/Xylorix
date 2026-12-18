@@ -1,128 +1,114 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getEpochFromTime,
+  getGlobalHistory,
+  getGlobalTickAtEpoch,
+  GlobalFrstTick,
+} from '@/lib/globalMarket';
 import { roundTo, TICK_INTERVAL_MS } from '@/lib/kron';
 
-export interface FrstTick {
-  id: number;
-  timestamp: number;
-  price: number;
-  prevPrice: number;
-  delta: number;
-  deltaPct: number;
-  direction: 'up' | 'down';
-}
+export type FrstTick = GlobalFrstTick;
 
 const MAX_HISTORY_TICKS = 120;
-const INITIAL_TICKS_COUNT = 28;
-const BASE_ANCHOR_PRICE = 142.5;
-const MIN_PRICE = 18.0;
-const MAX_PRICE = 950.0;
-
-function computeNextPrice(current: number): number {
-  // Mean-reverting random walk with lively but realistic 5-second volatility
-  const reversion = (BASE_ANCHOR_PRICE - current) * 0.018;
-  const polarity = Math.random() < 0.5 ? -1 : 1;
-  const magnitudePct = 0.0035 + Math.random() * 0.0265; // 0.35% to 3.0% move
-  let rawNext = current * (1 + polarity * magnitudePct) + reversion;
-  rawNext = Math.max(MIN_PRICE, Math.min(MAX_PRICE, rawNext));
-  let rounded = roundTo(rawNext, 2);
-
-  // Guarantee non-zero directional move so every 5s tick clearly registers green or red
-  if (rounded === current) {
-    rounded = roundTo(current + (polarity > 0 ? 0.15 : -0.15), 2);
-  }
-  return Math.max(MIN_PRICE, rounded);
-}
-
-const SSR_SAFE_BASE_TS = 1765900800000;
-
-function createInitialHistory(anchorNow: number = SSR_SAFE_BASE_TS): FrstTick[] {
-  const ticks: FrstTick[] = [];
-  // Deterministic-feeling rich starter wave so initial render shows crisp green & red moves immediately
-  const starterSeedOffsets = [
-    -1.8, 2.4, 1.9, -2.6, -1.2, 3.1, 1.5, -0.9, -2.3, 1.7,
-    2.8, -1.5, 2.1, -3.2, -1.4, 2.6, 3.0, -1.8, 1.2, -2.1,
-    1.9, 2.5, -1.6, -2.4, 2.9, 1.4, -1.1, 2.2,
-  ];
-
-  let price = 136.4;
-  for (let i = 0; i < INITIAL_TICKS_COUNT; i++) {
-    const prevPrice = price;
-    const offset = starterSeedOffsets[i] ?? 1.2;
-    const nextPrice = roundTo(Math.max(MIN_PRICE, prevPrice + offset), 2);
-    const delta = roundTo(nextPrice - prevPrice, 2);
-    const deltaPct = prevPrice > 0 ? roundTo((delta / prevPrice) * 100, 2) : 0;
-    const ts = anchorNow - (INITIAL_TICKS_COUNT - 1 - i) * TICK_INTERVAL_MS;
-
-    ticks.push({
-      id: i + 1,
-      timestamp: ts,
-      price: nextPrice,
-      prevPrice,
-      delta,
-      deltaPct,
-      direction: delta >= 0 ? 'up' : 'down',
-    });
-    price = nextPrice;
-  }
-
-  return ticks;
-}
+const INITIAL_HISTORY_COUNT = 45;
+const SSR_SAFE_EPOCH = Math.floor(1765900800000 / TICK_INTERVAL_MS);
 
 export function useFrstMarket() {
-  const [ticks, setTicks] = useState<FrstTick[]>(() => createInitialHistory());
+  const [ticks, setTicks] = useState<FrstTick[]>(() =>
+    getGlobalHistory(SSR_SAFE_EPOCH, INITIAL_HISTORY_COUNT)
+  );
   const [tickCycleKey, setTickCycleKey] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(5);
-  const nextTickAtRef = useRef<number>(SSR_SAFE_BASE_TS + TICK_INTERVAL_MS);
+  const clockOffsetRef = useRef<number>(0);
 
   useEffect(() => {
-    const mountNow = Date.now();
-    nextTickAtRef.current = mountNow + TICK_INTERVAL_MS;
+    let active = true;
+    let tickTimeoutId: number | null = null;
 
-    const initAlignTimer = window.setTimeout(() => {
-      setTicks(createInitialHistory(mountNow));
-    }, 0);
+    const getSyncedNow = () => Date.now() + clockOffsetRef.current;
 
-    const priceInterval = window.setInterval(() => {
-      nextTickAtRef.current = Date.now() + TICK_INTERVAL_MS;
-      setSecondsLeft(5);
-      setTickCycleKey((k) => k + 1);
+    const syncToCurrentGlobalEpoch = () => {
+      if (!active) return;
+      const syncedNow = getSyncedNow();
+      const currentEpoch = getEpochFromTime(syncedNow);
 
       setTicks((prev) => {
-        const last = prev[prev.length - 1];
-        const nextPrice = computeNextPrice(last.price);
-        const delta = roundTo(nextPrice - last.price, 2);
-        const deltaPct =
-          last.price > 0 ? roundTo((delta / last.price) * 100, 2) : 0;
-
-        const nextTick: FrstTick = {
-          id: last.id + 1,
-          timestamp: Date.now(),
-          price: nextPrice,
-          prevPrice: last.price,
-          delta,
-          deltaPct,
-          direction: delta >= 0 ? 'up' : 'down',
-        };
-
-        const updated = [...prev, nextTick];
-        return updated.length > MAX_HISTORY_TICKS
-          ? updated.slice(updated.length - MAX_HISTORY_TICKS)
-          : updated;
+        const lastEpoch = prev[prev.length - 1]?.id ?? 0;
+        // If jumping far (initial mount or tab woke from sleep), reload full global history
+        if (currentEpoch <= lastEpoch || currentEpoch - lastEpoch > 10) {
+          return getGlobalHistory(currentEpoch, INITIAL_HISTORY_COUNT);
+        }
+        const appended: FrstTick[] = [];
+        for (let e = lastEpoch + 1; e <= currentEpoch; e++) {
+          appended.push(getGlobalTickAtEpoch(e));
+        }
+        const merged = [...prev, ...appended];
+        return merged.length > MAX_HISTORY_TICKS
+          ? merged.slice(merged.length - MAX_HISTORY_TICKS)
+          : merged;
       });
-    }, TICK_INTERVAL_MS);
+
+      setTickCycleKey(currentEpoch);
+      const msIntoSlot = syncedNow % TICK_INTERVAL_MS;
+      const msUntilNext = TICK_INTERVAL_MS - msIntoSlot;
+      setSecondsLeft(Math.max(1, Math.min(5, Math.ceil(msUntilNext / 1000))));
+
+      tickTimeoutId = window.setTimeout(
+        syncToCurrentGlobalEpoch,
+        msUntilNext + 15
+      );
+    };
+
+    // Align immediately after mount (asynchronous to keep SSR hydration deterministic)
+    const initTimer = window.setTimeout(() => {
+      syncToCurrentGlobalEpoch();
+
+      // Sync client clock offset once against server UTC time so every device ticks together
+      fetch('/api/market/time', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data || typeof data.serverTime !== 'number') return;
+          clockOffsetRef.current = data.serverTime - Date.now();
+          if (tickTimeoutId !== null) {
+            window.clearTimeout(tickTimeoutId);
+          }
+          syncToCurrentGlobalEpoch();
+        })
+        .catch(() => {
+          // Fall back cleanly to local UTC clock
+        });
+    }, 0);
 
     const countdownInterval = window.setInterval(() => {
-      const remainingMs = Math.max(0, nextTickAtRef.current - Date.now());
-      const remainingSec = Math.max(1, Math.min(5, Math.ceil(remainingMs / 1000)));
+      const syncedNow = getSyncedNow();
+      const remainingMs = TICK_INTERVAL_MS - (syncedNow % TICK_INTERVAL_MS);
+      const remainingSec = Math.max(
+        1,
+        Math.min(5, Math.ceil(remainingMs / 1000))
+      );
       setSecondsLeft(remainingSec);
-    }, 250);
+    }, 200);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (tickTimeoutId !== null) {
+          window.clearTimeout(tickTimeoutId);
+        }
+        syncToCurrentGlobalEpoch();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
-      window.clearTimeout(initAlignTimer);
-      window.clearInterval(priceInterval);
+      active = false;
+      window.clearTimeout(initTimer);
+      if (tickTimeoutId !== null) {
+        window.clearTimeout(tickTimeoutId);
+      }
       window.clearInterval(countdownInterval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
 

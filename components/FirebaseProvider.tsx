@@ -11,7 +11,6 @@ import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/aut
 import { MotionConfig } from 'motion/react';
 import { auth, googleProvider } from '@/lib/firebase';
 import {
-  depositKronsToWallet,
   ensureUserAndWallet,
   executeFrstTrade,
   ExecuteTradeInput,
@@ -41,7 +40,6 @@ interface FirebaseContextValue {
   signInWithGoogle: () => Promise<void>;
   logOut: () => Promise<void>;
   executeTrade: (input: ExecuteTradeInput) => Promise<TradeRecord>;
-  depositKrons: (amount: number) => Promise<void>;
   spendKrons: (
     input: SpendKronsInput
   ) => Promise<{ purchase: PurchaseRecord; newKronBalance: number }>;
@@ -205,16 +203,6 @@ function FirebaseProviderInner({ children }: { children: React.ReactNode }) {
     [uid, wallet]
   );
 
-  const depositKrons = useCallback(
-    async (amount: number): Promise<void> => {
-      if (!uid || !wallet) {
-        throw new Error('Sign in with Google to deposit Krons.');
-      }
-      await depositKronsToWallet(uid, wallet, amount);
-    },
-    [uid, wallet]
-  );
-
   const spendKrons = useCallback(
     async (
       input: SpendKronsInput
@@ -249,7 +237,6 @@ function FirebaseProviderInner({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         logOut,
         executeTrade,
-        depositKrons,
         spendKrons,
         clearErrors,
       }}

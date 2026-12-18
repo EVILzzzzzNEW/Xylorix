@@ -16,7 +16,7 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
-import { MAX_DEPOSIT_KRONS, roundTo, STARTER_KRONS } from './kron';
+import { roundTo, STARTER_KRONS } from './kron';
 
 export interface WalletData {
   ownerId: string;
@@ -363,36 +363,6 @@ export async function executeFrstTrade(
     totalKrons,
     createdAtMs: Date.now(),
   };
-}
-
-export async function depositKronsToWallet(
-  uid: string,
-  wallet: WalletData,
-  amount: number
-): Promise<void> {
-  const safeAmount = roundTo(amount, 2);
-  if (!Number.isFinite(safeAmount) || safeAmount <= 0 || safeAmount > MAX_DEPOSIT_KRONS) {
-    throw new Error(`Deposit amount must be between ₭1.00 and ₭${MAX_DEPOSIT_KRONS.toLocaleString()}.00.`);
-  }
-
-  const nextKronBalance = roundTo(wallet.kronBalance + safeAmount, 2);
-  const nextTotalDeposited = roundTo(wallet.totalDepositedKrons + safeAmount, 2);
-  if (nextKronBalance > 1000000000 || nextTotalDeposited > 1000000000) {
-    throw new Error('Deposit exceeds maximum wallet balance.');
-  }
-
-  const walletPath = `users/${uid}/wallets/primary`;
-  const walletRef = doc(db, 'users', uid, 'wallets', 'primary');
-
-  try {
-    await updateDoc(walletRef, {
-      kronBalance: nextKronBalance,
-      totalDepositedKrons: nextTotalDeposited,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, walletPath);
-  }
 }
 
 function generateSortablePurchaseId(): string {

@@ -15,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useFirebase } from './FirebaseProvider';
-import { formatKrons, KRON_SYMBOL, kronUnit, roundTo } from '@/lib/kron';
+import { formatKrons, kronUnit, roundTo } from '@/lib/kron';
 
 function parseSafeReturnUrl(raw: string | null): URL | null {
   if (!raw) return null;
@@ -43,7 +43,7 @@ export function XylorixPayCheckout() {
     spendKrons,
   } = useFirebase();
 
-  const appName = (searchParams.get('app') || 'Connected App').trim().slice(0, 80);
+  const appName = (searchParams.get('app') || 'Merchant').trim().slice(0, 80);
   const itemName = (searchParams.get('item') || 'Item').trim().slice(0, 120);
   const orderId = (searchParams.get('orderId') || '').trim().slice(0, 128);
   const rawAmount = Number.parseFloat(searchParams.get('amount') || '0');
@@ -309,8 +309,7 @@ export function XylorixPayCheckout() {
                 Invalid payment request
               </h1>
               <p className="text-xs text-[#8D99AE] leading-relaxed">
-                Pass <span className="font-mono text-[#CBD5E1]">?app=...&amp;item=...&amp;amount=100</span>{' '}
-                in the URL to request a Kron ({KRON_SYMBOL}) payment from Xylorix.
+                This payment link is invalid or incomplete.
               </p>
               <Link
                 href="/"
